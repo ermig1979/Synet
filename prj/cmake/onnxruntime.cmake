@@ -37,12 +37,15 @@ else()
     ${ORT_DIR}/include/onnxruntime/core/session 
     ${ORT_DIR}/include/onnxruntime/core/providers/cpu)
 
+  # ONNX Runtime runs its build scripts (gen_def.py) with this interpreter and needs Python 3.10 or newer.
+  find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+
   set(ORT_BUILD_OPTIONS
     -DCMAKE_BUILD_TYPE="Release"
 	-DCMAKE_CXX_FLAGS="-Wno-error=maybe-uninitialized"
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-    -DPython_EXECUTABLE=/usr/bin/python3
-    -DPYTHON_EXECUTABLE=/usr/bin/python3
+    -DPython_EXECUTABLE=${Python3_EXECUTABLE}
+    -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
     -Donnxruntime_ENABLE_CPU_FP16_OPS=OFF
     -Donnxruntime_DISABLE_RTTI=OFF
     -Donnxruntime_BUILD_UNIT_TESTS=OFF
