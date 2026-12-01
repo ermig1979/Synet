@@ -105,10 +105,21 @@ namespace Test
         typedef std::vector<Color> Colors;
         mutable Colors _colors;
 
+        String SynetName() const
+        {
+            String name = String("Synet") + (_options.bf16 ? "_bf16" : "_fp32");
+            if (_options.dynamicQuantization)
+                name += "_int8";
+            return name;
+        }
+
         void PrintStartMessage() const
         {
             std::cout << "Start MultiThreadsTest for ";
-            std::cout << _options.testThreads << "-threads: " << std::endl;
+            std::cout << _options.testThreads << "-threads";
+            if (_options.dynamicQuantization)
+                std::cout << " (dynamic quantization)";
+            std::cout << ": " << std::endl;
         }
 
         bool PrintFinishMessage(int64_t start) const
@@ -187,22 +198,9 @@ namespace Test
             Shapes srcShapes;
             for (size_t i = 0; i < _param().input().size(); ++i)
             {
-                const InputParam& shape = _param().input()[i];
-                srcNames.push_back(shape.name());
-                Shape srcShape;
-                if (shape.dims().size())
-                    srcShape = shape.dims();
-                else
-                {
-                    for (size_t j = 0; j < shape.shape().size(); ++j)
-                    {
-                        const SizeParam& size = shape.shape()[j];
-                        if (size.size() > 0)
-                            srcShape.push_back(size.size());
-                        else
-                            SYNET_ERROR("Test parameter input.shape.size must be > 0!");
-                    }
-                }
+                const InputParam& input = _param().input()[i];
+                srcNames.push_back(input.name());
+                Shape srcShape = input.dims();
                 if (srcShape.size() > 1)
                 {
                     if (_options.batchSize != 1 && srcShape[0] == 1)
@@ -211,7 +209,7 @@ namespace Test
                         srcShape = Shape({ srcShape[0], srcShape[2], srcShape[3], srcShape[1] });
                 }
                 if (srcShape.empty())
-                    SYNET_ERROR("Test parameter input.shape is empty!");
+                    SYNET_ERROR("Test parameter input.dims is empty!");
                 srcShapes.push_back(srcShape);
             }
 
@@ -636,7 +634,7 @@ namespace Test
         {
             if (_options.debugPrint)
             {
-                String name = String("Synet") + (_options.bf16 ? "_bf16" : "_fp32") + "_f" + std::to_string(_options.tensorFormat) +
+                String name = SynetName() + "_f" + std::to_string(_options.tensorFormat) +
                     "_b" + std::to_string(_options.batchSize) + "_i" + std::to_string(i) + "_t" + std::to_string(thread) + ".log";
                 String path = MakePath(_options.outputDirectory, name);
                 std::ofstream log(path);
@@ -697,7 +695,7 @@ namespace Test
                     ptrdiff_t b = ptrdiff_t(region.y + region.h / 2);
                     Simd::DrawRectangle(image, l, t, r, b, GetColor(region.id), std::min<int>(image.height / 500 + 1, 3));
                 }
-                String outputPath = MakePath(_options.outputDirectory, String("Synet") + (_options.bf16 ? "_bf16" : "_fp32")
+                String outputPath = MakePath(_options.outputDirectory, SynetName()
                     + "_t" + std::to_string(thread) + "_" + GetNameByPath(inputPath));
                 if (!SaveImage(image, outputPath))
                     SYNET_ERROR("Can't write '" << outputPath << "' image!");

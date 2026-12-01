@@ -47,6 +47,8 @@ namespace Synet
 
         bool ConvertInnerProduct(LayerParam& layer, Bytes& bin, bool& converted);
 
+        bool ConvertConvolution(LayerParams& layers, size_t& index, Bytes& bin, bool& converted);
+
         bool CompactWeights(LayerParams& layers, Bytes& bin);
     };
 
