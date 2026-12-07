@@ -25,6 +25,20 @@
 
 namespace Synet
 {
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+    static bool ToFloatBinaryOp(BinaryOperationType type, SimdSynetFloatBinaryOperationType& op)
+    {
+        switch (type)
+        {
+        case BinaryOperationTypeAdd: op = SimdSynetFloatBinaryOperationAdd; return true;
+        case BinaryOperationTypeSub: op = SimdSynetFloatBinaryOperationSub; return true;
+        case BinaryOperationTypeDiv: op = SimdSynetFloatBinaryOperationDiv; return true;
+        default:
+            return false;
+        }
+    }
+#endif
+
     BinaryOperationLayer::BinaryOperationLayer(const LayerParam & param, Context* context)
         : Layer(param, context)
     {
@@ -50,6 +64,15 @@ namespace Synet
         _universalBinary = GetUniversalBinary(this->Param().binaryOperation().type(), src[0]->GetType(), _dstShape.size());
         if(_universalBinary == NULL)
             SYNET_ERROR("BinaryOperationLayer can't get universal handler!");
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        // One element leaves both broadcast steps at zero, which asserts inside SynetFloatBinaryOperation.
+        SimdSynetFloatBinaryOperationType simdOp = SimdSynetFloatBinaryOperationAdd;
+        if (src[0]->GetType() == TensorType32f && TensorSize(_dstShape) > 1 &&
+            ToFloatBinaryOp(this->Param().binaryOperation().type(), simdOp))
+            _binary.Init(simdOp, src[0]->Shape(), SimdTensorData32f, src[1]->Shape(), SimdTensorData32f, SimdTensorData32f);
+        else
+            _binary.Clear();
+#endif
 
         if (src[0]->Const() && src[1]->Const())
         {
@@ -74,6 +97,13 @@ namespace Synet
 
     void BinaryOperationLayer::Forward(const TensorPtrs & src, const TensorPtrs & buf, const TensorPtrs & dst, size_t thread)
     {
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        if (_binary.Enable())
+        {
+            _binary.Forward(src[0]->RawData(), src[1]->RawData(), dst[0]->RawData());
+            return;
+        }
+#endif
         _universalBinary(src[0]->RawData(), _steps0, src[1]->RawData(), _steps1, dst[0]->RawData(), _dstShape);
     }
 }
