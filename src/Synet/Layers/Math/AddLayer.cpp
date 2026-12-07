@@ -324,8 +324,32 @@ namespace Synet
 
     //-------------------------------------------------------------------------------------------------
 
+    static bool IsFloatBinaryType(TensorType type)
+    {
+        return type == TensorType32f || type == TensorType16b || type == TensorType16f;
+    }
+
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+    static void ForwardBinaryRepeat(Simd::SynetFloatBinaryOperation& binary, const uint8_t* a, size_t ea, const uint8_t* b, size_t eb, uint8_t* dst, size_t ed)
+    {
+        assert(ea <= 4 && eb <= 4 && ed <= 4);
+        uint8_t a2[8], b2[8], d2[8];
+        memcpy(a2, a, ea);
+        memcpy(a2 + ea, a, ea);
+        memcpy(b2, b, eb);
+        memcpy(b2 + eb, b, eb);
+        binary.Forward(a2, b2, d2);
+        memcpy(dst, d2, ed);
+    }
+#endif
+
+    //-------------------------------------------------------------------------------------------------
+
     AddLayer::AddLayer(const LayerParam & param, Context* context)
         : Layer(param, context)
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        , _binaryRepeat(false)
+#endif
     {
     }
 
@@ -352,6 +376,9 @@ namespace Synet
 
     bool AddLayer::Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init)
     {
+#if !defined(SYNET_SIMD_LIBRARY_ENABLE)
+        SYNET_ERROR("AddLayer works only with Simd library support!");
+#endif
         if (src.size() + this->Weight().size() != 2 || dst.size() != 1)
             SYNET_ERROR("AddLayer supports 2 inputs (or 1 input and 1 weight) and 1 output!");
         TensorPtrs _src = GetSrc(src);
@@ -512,20 +539,34 @@ namespace Synet
             _aSteps = SourceSteps(shapeA, _dstShape);
             _bSteps = SourceSteps(shapeB, _dstShape);
             _universal = GetAddUniversal(_typeA, _typeB, _typeD, shapeA.size());
-            if (_universal == NULL)
-                SYNET_ERROR("AddLayer can create universal worker!");
         }
         _uniform = GetUniform(_typeA, _typeB, _typeD);
         _addBias = GetAddBias(_typeA, _typeB, _typeD);
-        if(_uniform == NULL || _addBias == NULL)
-            SYNET_ERROR("AddLayer can't process input type!");
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        // One element leaves both broadcast steps at zero, which asserts inside SynetFloatBinaryOperation.
-        if (!_dynamic && Detail::Size(shapeD) > 1)
-            _binary.Init(SimdSynetFloatBinaryOperationAdd, shapeA, (SimdTensorDataType)_typeA, shapeB, (SimdTensorDataType)_typeB, (SimdTensorDataType)_typeD);
+        _binaryRepeat = false;
+        if (IsFloatBinaryType(_typeA) && IsFloatBinaryType(_typeB) && IsFloatBinaryType(_typeD))
+        {
+            Shape binA = shapeA, binB = shapeB;
+            // One element leaves both broadcast steps at zero, which asserts inside SynetFloatBinaryOperation.
+            // Repeat that element so the same SIMD operation still runs.
+            if (Detail::Size(shapeD) == 1 && _src[0]->Size() > 0 && _src[1]->Size() > 0)
+            {
+                binA = Shp(2);
+                binB = Shp(2);
+                _binaryRepeat = true;
+            }
+            _binary.Init(SimdSynetFloatBinaryOperationAdd, binA, (SimdTensorDataType)_typeA, binB, (SimdTensorDataType)_typeB, (SimdTensorDataType)_typeD);
+        }
         else
             _binary.Clear();
+        if (!_binary.Enable())
 #endif
+        {
+            if (_special == SpecialUniversal && _universal == NULL)
+                SYNET_ERROR("AddLayer can create universal worker!");
+            if (_uniform == NULL || _addBias == NULL)
+                SYNET_ERROR("AddLayer can't process input type!");
+        }
 
         if (_src[0]->Const() && _src[1]->Const())
         {
@@ -560,7 +601,10 @@ namespace Synet
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         if (_binary.Enable())
         {
-            _binary.Forward(srcA, srcB, dst0);
+            if (_binaryRepeat)
+                ForwardBinaryRepeat(_binary, srcA, _elemA, srcB, _elemB, dst0, _elemD);
+            else
+                _binary.Forward(srcA, srcB, dst0);
             return;
         }
 #endif

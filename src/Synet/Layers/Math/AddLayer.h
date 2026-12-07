@@ -72,6 +72,7 @@ namespace Synet
         UniversalPtr _universal;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         Simd::SynetFloatBinaryOperation _binary;
+        bool _binaryRepeat;
 #endif
     };
 }
