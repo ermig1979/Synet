@@ -33,6 +33,7 @@
 
 #include "Cpl/Args.h"
 #include "Cpl/Log.h"
+#include "Cpl/Performance.h"
 
 #include "Synet/Network.h"
 #include "Synet/Decoders/YoloV11.h"

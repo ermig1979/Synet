@@ -20,32 +20,30 @@ And applications `test_inference_engine`, `test_onnx`, `test_optimizer`,
 `use_face_detection` will be created in directory `build`.
 There is a detail description of these test applications below.
 
-Building tests with pre-built Conan packages (OpenVINO and ONNX Runtime)
+Building tests with Conan packages (OpenVINO and ONNX Runtime)
 ==============================
-Instead of building OpenVINO and ONNX Runtime from submodules, you can use pre-built Conan packages.
-This requires [Conan](https://conan.io/) 2.x installed (`pip3 install conan`).
+Use [Conan](https://conan.io/) 2.x with a configured profile and remotes that provide the required recipes.
+Conan downloads available binaries and builds missing ones.
 
-Step 1 — install packages into the local Conan cache:
+If the recipes are hosted in Nexus, add your Conan repository as a remote (replace the example URL):
 
-    ./prj/sh/conan_install_deps.sh --output-dir build
+    conan remote add nexus https://nexus.example.com/repository/conan-local
 
-To fetch packages from a Nexus server instead of building from source:
+From the repository root, install the dependencies for a Release build with Unix Makefiles.
+The `test=all` option includes the video test, which requires OpenCV:
 
-    ./prj/sh/conan_install_deps.sh --nexus-url https://nexus.example.com/repository/conan-local --output-dir build
+    bash prj/conan/install.sh --output-folder=build-conan \
+        -s build_type=Release \
+        -o 'synet/*:test=all' \
+        -o 'synet/*:opencv=True' \
+        -c 'tools.cmake.cmaketoolchain:generator=Unix Makefiles'
 
-Or set the environment variable:
+Configure and build using the generated toolchain. The toolchain selects the Conan dependencies and the requested tests:
 
-    export CONAN_NEXUS_URL=https://nexus.example.com/repository/conan-local
-    ./prj/sh/conan_install_deps.sh --output-dir build
-
-Step 2 — configure and build with the `-DSYNET_USE_CONAN_PACKAGES=ON` option:
-
-    cmake prj/cmake -B build \
-        -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
-        -DSYNET_USE_CONAN_PACKAGES=ON \
-        -DSYNET_TEST=all \
+    cmake -S prj/cmake -B build-conan/build/Release -G "Unix Makefiles" \
+        -DCMAKE_TOOLCHAIN_FILE="$PWD/build-conan/build/Release/generators/conan_toolchain.cmake" \
         -DCMAKE_BUILD_TYPE=Release
-    cmake --build build -j8
+    cmake --build build-conan/build/Release -j8
 
 OpenVINO test application
 ========================

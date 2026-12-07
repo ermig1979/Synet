@@ -31,7 +31,11 @@
 
 #if defined(SYNET_ONNXRUNTIME_ENABLE)
 
+#if defined(SYNET_USE_CONAN_PACKAGES)
+#include <onnx/onnx_pb.h>
+#else
 #include "onnx/onnx.pb.h"
+#endif
 
 namespace Synet
 {
