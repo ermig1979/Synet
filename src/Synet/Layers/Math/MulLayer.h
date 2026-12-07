@@ -26,6 +26,10 @@
 
 #include "Synet/Layer.h"
 
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+#include "Simd/SimdSynet.hpp"
+#endif
+
 namespace Synet
 {
     class MulLayer : public Layer
@@ -37,32 +41,18 @@ namespace Synet
 
         virtual bool Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init);
 
-        typedef void (*UniformPtr)(const uint8_t* a, const uint8_t* b, size_t size, uint8_t* dst);
-        typedef void (*ScalePtr)(const uint8_t* a, const uint8_t* b, size_t count, size_t size, uint8_t* dst, TensorFormat format);
         typedef void (*UniversalPtr)(const uint8_t* a, const Shape& aSteps, const uint8_t* b, const Shape& bSteps, uint8_t* dst, const Shape& dstShape);
 
     protected:
         virtual void Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread);
 
         TensorPtrs GetSrc(const TensorPtrs& src);
+
     private:
-        enum Special
-        {
-            SpecialNone = 0,
-            SpecialScaleChannel,
-            SpecialScaleSpatial,
-            SpecialScaleComplex,
-            SpecialBatch,
-            SpecialUniversal,
-        } _special;
-        TensorFormat _format;
-        TensorType _type;
-        size_t _batch, _channels, _spatial, _sizeT;
-        size_t _channelsInner, _channelsOuter;
         Shape _aSteps, _bSteps, _dstShape;
-        int _index[2];
-        UniformPtr _uniform;
-        ScalePtr _scale;
         UniversalPtr _universal;
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        Simd::SynetFloatBinaryOperation _binary;
+#endif
     };
 }
