@@ -96,11 +96,17 @@ class SynetConan(ConanFile):
     def requirements(self):
         self.requires(f"simd/{self._read_simd_version()}")
         self.requires("cpl/1.1.0")
-        if str(self.options.test) in self._openvino_tests:
+        test = str(self.options.test)
+        if test in self._openvino_tests:
             self.requires("openvino/2026.0.2", visible=False)
-        if str(self.options.test) in self._onnxruntime_tests:
-            self.requires("onnxruntime/1.23.2", visible=False)
-            self.requires("onnx/1.18.0", transitive_headers=True, visible=False)
+        if test in self._onnxruntime_tests:
+            self.requires("onnxruntime/1.23.2.3", visible=False)
+            # OpenVINO also links ONNX in the combined test build.
+            self.requires("onnx/1.18.0.1", transitive_headers=True, visible=False, force=test == "all")
+        if test == "all":
+            # OpenCV DNN and OpenVINO's optional TensorFlow Lite frontend use older versions.
+            self.requires("protobuf/3.21.12.1", override=True)
+            self.requires("flatbuffers/23.5.26.1", override=True)
         if self._opencv_enabled():
             self.requires("opencv/4.12.0", headers=True, libs=True, visible=False)
 
