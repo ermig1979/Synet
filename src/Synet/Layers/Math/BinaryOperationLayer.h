@@ -28,6 +28,10 @@
 
 #include "Synet/Utils/UniversalBinary.h"
 
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+#include "Simd/SimdSynet.hpp"
+#endif
+
 namespace Synet
 {
     class BinaryOperationLayer : public Layer
@@ -47,5 +51,8 @@ namespace Synet
         BinaryOperationType _opType;
         Shape _steps0, _steps1, _dstShape;
         UniversalBinaryPtr _universalBinary;
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        Simd::SynetFloatBinaryOperation _binary;
+#endif
     };
 }
