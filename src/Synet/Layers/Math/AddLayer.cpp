@@ -520,13 +520,11 @@ namespace Synet
         if(_uniform == NULL || _addBias == NULL)
             SYNET_ERROR("AddLayer can't process input type!");
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        if (!_dynamic)
-        {
-            if (shapeA == shapeB)
-                _add16b.Init(shapeA, (SimdTensorDataType)_typeA, shapeB, (SimdTensorDataType)_typeB, (SimdTensorDataType)_typeD, (SimdTensorFormatType)_format);
-            else
-                _add16b.Clear();
-        }
+        // One element leaves both broadcast steps at zero, which asserts inside SynetFloatBinaryOperation.
+        if (!_dynamic && Detail::Size(shapeD) > 1)
+            _binary.Init(SimdSynetFloatBinaryOperationAdd, shapeA, (SimdTensorDataType)_typeA, shapeB, (SimdTensorDataType)_typeB, (SimdTensorDataType)_typeD);
+        else
+            _binary.Clear();
 #endif
 
         if (_src[0]->Const() && _src[1]->Const())
@@ -560,9 +558,9 @@ namespace Synet
         const uint8_t* srcB = _src[1]->RawData();
         uint8_t* dst0 = dst[0]->RawData();
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        if (_add16b.Enable())
+        if (_binary.Enable())
         {
-            _add16b.Forward(srcA, srcB, dst0);
+            _binary.Forward(srcA, srcB, dst0);
             return;
         }
 #endif

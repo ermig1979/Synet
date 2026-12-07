@@ -71,7 +71,7 @@ namespace Synet
         AddBiasPtr _addBias;
         UniversalPtr _universal;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        Simd::SynetAdd16b _add16b;
+        Simd::SynetFloatBinaryOperation _binary;
 #endif
     };
 }
