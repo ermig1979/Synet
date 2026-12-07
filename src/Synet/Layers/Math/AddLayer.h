@@ -44,8 +44,6 @@ namespace Synet
 
         virtual bool Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init);
 
-        typedef void (*UniformPtr)(const uint8_t* a, const uint8_t* b, size_t size, uint8_t* dst);
-        typedef void (*AddBiasPtr)(const uint8_t* a, const uint8_t* b, size_t count, size_t size, uint8_t* dst, TensorFormat format);
         typedef void (*UniversalPtr)(const uint8_t* a, const Shape& aSteps, const uint8_t* b, const Shape& bSteps, uint8_t* dst, const Shape& dstShape);
 
     protected:
@@ -54,25 +52,10 @@ namespace Synet
         TensorPtrs GetSrc(const TensorPtrs& src);
 
     private:
-       enum Special
-        {
-            SpecialNone = 0,
-            SpecialBiasChannel,
-            SpecialBatch,
-            SpecialBiasChannelV2,
-            SpecialUniversal,
-        } _special;
-        TensorFormat _format;
-        TensorType _typeA, _typeB, _typeD;
-        size_t _batch, _channels, _spatial, _elemA, _elemB, _elemD;
-        size_t _channelsInner, _channelsOuter;
         Shape _aSteps, _bSteps, _dstShape;
-        UniformPtr _uniform;
-        AddBiasPtr _addBias;
         UniversalPtr _universal;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         Simd::SynetFloatBinaryOperation _binary;
-        bool _binaryRepeat;
 #endif
     };
 }
