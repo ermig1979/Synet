@@ -128,7 +128,7 @@ namespace Synet
         {
             const Strings& names = Param().src();
             TensorType dstType = _dst16b ? TensorType16b : TensorType32f;
-            if (!names.empty() && _src16b == _dst16b && src[0]->GetType() == dstType && TensorUsers(names[0]) == 1 && !src[0]->Const() && 0)
+            if (!names.empty() && _src16b == _dst16b && src[0]->GetType() == dstType && TensorUsers(names[0]) == 1 && !src[0]->Const())
                 dst[0]->Share(*src[0]);
             else
                 dst[0]->Reshape(dstType, src[0]->Shape(), src[0]->Format());
