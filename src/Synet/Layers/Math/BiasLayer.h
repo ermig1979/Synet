@@ -26,6 +26,10 @@
 
 #include "Synet/Layer.h"
 
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+#include "Simd/SimdSynet.hpp"
+#endif
+
 namespace Synet
 {
     void BiasLayerForward(const float* src, const float* bias, size_t count, size_t size, float* dst, TensorFormat format);
@@ -37,7 +41,13 @@ namespace Synet
     public:
         BiasLayer(const LayerParam& param, Context* context);
 
+        virtual LowPrecisionType LowPrecision(TensorType type) const;
+
+        virtual bool CanIgnoreInSubGraph(size_t index, bool src) const;
+
         virtual bool Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init);
+
+        virtual int64_t Flop() const;
 
     protected:
         virtual void Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread);
@@ -45,5 +55,9 @@ namespace Synet
     private:
         size_t _axis, _num, _count, _size;
         TensorFormat _format;
+        bool _src16b, _dst16b;
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        Simd::SynetScale16b _scale16b;
+#endif
     };
 }
