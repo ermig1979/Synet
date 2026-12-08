@@ -28,33 +28,6 @@
 
 namespace Synet
 {
-    void BiasLayerForward(const float * src, const float* bias, size_t count, size_t size, float* dst, TensorFormat format)
-    {
-        if (format == TensorFormatNhwc)
-        {
-            for (size_t j = 0; j < size; ++j)
-            {
-                for (size_t i = 0; i < count; ++i)
-                    dst[i] = src[i] + bias[i];
-                src += count;
-                dst += count;
-            }
-        }
-        else if(format == TensorFormatNchw)
-        {
-            for (size_t i = 0; i < count; ++i)
-            {
-                float b = bias[i];
-                for (size_t j = 0; j < size; ++j)
-                    dst[j] = src[j] + b;
-                src += size;
-                dst += size;
-            }
-        }
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
     template<class S, class D> void BiasForward16b(const S* src, const float* bias, size_t count, size_t size, TensorFormat format, D* dst)
     {
         if (format == TensorFormatNchw)
@@ -102,11 +75,6 @@ namespace Synet
         if (type == TensorType16b && Options().BFloat16Enable())
             return p.src()[0] != p.dst()[0] ? LowPrecisionTypeActive : LowPrecisionTypePassive;
         return LowPrecisionTypeNone;
-    }
-
-    bool BiasLayer::CanIgnoreInSubGraph(size_t index, bool src) const
-    {
-        return src && index > 0;
     }
 
     bool BiasLayer::Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init)
@@ -160,7 +128,7 @@ namespace Synet
         {
             const Strings& names = Param().src();
             TensorType dstType = _dst16b ? TensorType16b : TensorType32f;
-            if (!names.empty() && _src16b == _dst16b && src[0]->GetType() == dstType && TensorUsers(names[0]) == 1 && !src[0]->Const())
+            if (!names.empty() && _src16b == _dst16b && src[0]->GetType() == dstType && TensorUsers(names[0]) == 1 && !src[0]->Const() && 0)
                 dst[0]->Share(*src[0]);
             else
                 dst[0]->Reshape(dstType, src[0]->Shape(), src[0]->Format());
@@ -211,21 +179,13 @@ namespace Synet
         for (size_t n = 0; n < _num; ++n)
         {
             if (_src16b && _dst16b)
-            {
                 BiasForward16b(src[0]->Data<uint16_t>() + n * _count * _size, pBias, _count, _size, _format, dst[0]->Data<uint16_t>() + n * _count * _size);
-            }
             else if (!_src16b && _dst16b)
-            {
                 BiasForward16b(src[0]->Data<float>() + n * _count * _size, pBias, _count, _size, _format, dst[0]->Data<uint16_t>() + n * _count * _size);
-            }
             else if (_src16b && !_dst16b)
-            {
                 BiasForward16b(src[0]->Data<uint16_t>() + n * _count * _size, pBias, _count, _size, _format, dst[0]->Data<float>() + n * _count * _size);
-            }
             else
-            {
-                BiasLayerForward(src[0]->Data<float>() + n * _count * _size, pBias, _count, _size, dst[0]->Data<float>() + n * _count * _size, _format);
-            }
+                BiasForward16b(src[0]->Data<float>() + n * _count * _size, pBias, _count, _size, _format, dst[0]->Data<float>() + n * _count * _size);
         }
     }
 }

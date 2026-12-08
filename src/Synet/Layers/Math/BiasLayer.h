@@ -32,18 +32,12 @@
 
 namespace Synet
 {
-    void BiasLayerForward(const float* src, const float* bias, size_t count, size_t size, float* dst, TensorFormat format);
-
-    //-------------------------------------------------------------------------------------------------
-
     class BiasLayer : public Layer
     {
     public:
         BiasLayer(const LayerParam& param, Context* context);
 
         virtual LowPrecisionType LowPrecision(TensorType type) const;
-
-        virtual bool CanIgnoreInSubGraph(size_t index, bool src) const;
 
         virtual bool Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init);
 

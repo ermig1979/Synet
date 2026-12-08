@@ -25,7 +25,6 @@
 
 #include "Synet/Layers/Math/EltwiseLayer.h"
 #include "Synet/Layers/Math/ScaleLayer.h"
-#include "Synet/Layers/Math/BiasLayer.h"
 
 #include "Synet/Utils/Math.h"
 
