@@ -26,19 +26,38 @@
 
 namespace Synet
 {
+    template<class T> SYNET_INLINE void SetZero(size_t size, T* dst)
+    {
+        if (size)
+            CpuSet<T>(size, T(0), dst);
+    }
+
     template<class T> void PadConstant4(const Tensor & src, const Shape& padB, const Shape& padE, Tensor & dst)
     {
         assert(src.Count() == 4 && padB.size() == 4 && padE.size() == 4 && dst.Count() == 4);
-        size_t size = src.Axis(3) * sizeof(T);
-        for (size_t i0 = 0; i0 < src.Axis(0); ++i0)
+        size_t s0 = src.Axis(0), s1 = src.Axis(1), s2 = src.Axis(2), s3 = src.Axis(3);
+        size_t d1 = dst.Axis(1), d2 = dst.Axis(2), d3 = dst.Axis(3);
+        assert(dst.Axis(0) == s0 + padB[0] + padE[0] && d1 == s1 + padB[1] + padE[1]);
+        assert(d2 == s2 + padB[2] + padE[2] && d3 == s3 + padB[3] + padE[3]);
+        SetZero<T>(padB[0] * d1 * d2 * d3, dst.Data<T>());
+        SetZero<T>(padE[0] * d1 * d2 * d3, dst.Data<T>() + (padB[0] + s0) * d1 * d2 * d3);
+        for (size_t i0 = 0; i0 < s0; ++i0)
         {
-            for (size_t i1 = 0; i1 < src.Axis(1); ++i1)
+            T* p0 = dst.Data<T>() + (i0 + padB[0]) * d1 * d2 * d3;
+            SetZero<T>(padB[1] * d2 * d3, p0);
+            SetZero<T>(padE[1] * d2 * d3, p0 + (padB[1] + s1) * d2 * d3);
+            for (size_t i1 = 0; i1 < s1; ++i1)
             {
-                for (size_t i2 = 0; i2 < src.Axis(2); ++i2)
+                T* p1 = p0 + (i1 + padB[1]) * d2 * d3;
+                SetZero<T>(padB[2] * d3, p1);
+                SetZero<T>(padE[2] * d3, p1 + (padB[2] + s2) * d3);
+                for (size_t i2 = 0; i2 < s2; ++i2)
                 {
-                    const T* pSrc = src.Data<T>(Shp(i0, i1, i2, 0));
-                    T* pDst = dst.Data<T>(Shp(i0 + padB[0], i1 + padB[1], i2 + padB[2], padB[3]));
-                    memcpy(pDst, pSrc, size);
+                    const T* pSrc = src.Data<T>() + ((i0 * s1 + i1) * s2 + i2) * s3;
+                    T* pDst = p1 + (i2 + padB[2]) * d3;
+                    SetZero<T>(padB[3], pDst);
+                    CpuCopy<T>(pSrc, s3, pDst + padB[3]);
+                    SetZero<T>(padE[3], pDst + padB[3] + s3);
                 }
             }
         }
@@ -76,7 +95,7 @@ namespace Synet
                 if (_dims == 4)
                 {
                     _padB = Shp(_padB[0], _padB[2], _padB[3], _padB[1]);
-                    _padE = Shp(_padB[0], _padE[2], _padE[3], _padE[1]);
+                    _padE = Shp(_padE[0], _padE[2], _padE[3], _padE[1]);
                 }
                 else
                     SYNET_ERROR("PadLayer can process only 4D NHWC tensor!");
@@ -97,7 +116,7 @@ namespace Synet
                 if (_dims == 4)
                 {
                     _padB = Shp(_padB[0], _padB[2], _padB[3], _padB[1]);
-                    _padE = Shp(_padB[0], _padE[2], _padE[3], _padE[1]);
+                    _padE = Shp(_padE[0], _padE[2], _padE[3], _padE[1]);
                 }
                 else
                     SYNET_ERROR("PadLayer can process only 4D NHWC tensor!");
