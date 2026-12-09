@@ -222,7 +222,7 @@ namespace Synet
         {
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
             if (_src16b || _dst16b)
-                _scale16b.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
+                _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
                     (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_format, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
 #endif
             if (_src16b == _dst16b && TensorUsers(Param().src()[0]) == 1 && !src[0]->Const())
@@ -272,13 +272,13 @@ namespace Synet
             const float* scale = this->Weight()[0].Data<float>();
             const float* shift = _shift.Data<float>();
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            if (_scale16b.Enable())
+            if (_floatScale.Enable())
             {
                 const uint8_t* src8 = src[0]->RawData();
                 uint8_t* dst8 = dst[0]->RawData();
                 for (size_t b = 0; b < _batch; ++b)
                 {
-                    _scale16b.Forward(src8, scale, shift, dst8);
+                    _floatScale.Forward(src8, scale, shift, dst8);
                     src8 += _channels * _height * _width * (_src16b ? 2 : 4);
                     dst8 += _channels * _height * _width * (_dst16b ? 2 : 4);
                 }
