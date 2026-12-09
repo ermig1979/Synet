@@ -120,9 +120,9 @@ namespace Synet
             SYNET_ERROR("BiasLayer: unsupported tensor format for BF16!");
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         if ((_format == TensorFormatNchw || _format == TensorFormatNhwc) && _count > 0 && _size > 0)
-            _scale16b.Init(_count, _size, (SimdTensorDataType)src[0]->GetType(), _dst16b ? SimdTensorData16b : SimdTensorData32f, (SimdTensorFormatType)_format, SimdFalse, SimdTrue);
+            _floatScale.Init(_count, _size, (SimdTensorDataType)src[0]->GetType(), _dst16b ? SimdTensorData16b : SimdTensorData32f, (SimdTensorFormatType)_format, SimdFalse, SimdTrue);
         else
-            _scale16b.Clear();
+            _floatScale.Clear();
 #endif
         if (src[0] != dst[0])
         {
@@ -161,7 +161,7 @@ namespace Synet
     {
         const float* pBias = src.size() > 1 ? src[1]->Data<float>() : this->Weight()[0].Data<float>();
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        if (_scale16b.Enable())
+        if (_floatScale.Enable())
         {
             const uint8_t* src8 = src[0]->RawData();
             uint8_t* dst8 = dst[0]->RawData();
@@ -169,7 +169,7 @@ namespace Synet
             size_t dstStep = _count * _size * (_dst16b ? 2 : 4);
             for (size_t n = 0; n < _num; ++n)
             {
-                _scale16b.Forward(src8, NULL, pBias, dst8);
+                _floatScale.Forward(src8, NULL, pBias, dst8);
                 src8 += srcStep;
                 dst8 += dstStep;
             }

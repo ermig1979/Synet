@@ -68,7 +68,7 @@ namespace Synet
         float _kAvg;
         Floats _rWeight[2], _params;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        Simd::SynetScale16b _scale16b;
+        Simd::SynetFloatScale _floatScale;
 #endif
     };
 }

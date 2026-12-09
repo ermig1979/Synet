@@ -51,7 +51,7 @@ namespace Synet
         bool _src16b, _dst16b;
         size_t _size;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        Simd::SynetScale16b _scale16b;
+        Simd::SynetFloatScale _floatScale;
 #endif
     };
 }

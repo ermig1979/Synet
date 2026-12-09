@@ -61,7 +61,7 @@ namespace Synet
         bool _biasTerm, _src16b, _dst16b;
         Tensor _shift;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        Simd::SynetScale16b _scale16b;
+        Simd::SynetFloatScale _floatScale;
 #endif
     };
 }

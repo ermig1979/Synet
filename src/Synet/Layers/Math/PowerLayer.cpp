@@ -76,11 +76,11 @@ namespace Synet
         if (!disable16b && (_src16b || _dst16b))
         {
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            _scale16b.Init(1, _size, (SimdTensorDataType)src[0]->GetType(),
+            _floatScale.Init(1, _size, (SimdTensorDataType)src[0]->GetType(),
                 (SimdTensorDataType)dst[0]->GetType(), SimdTensorFormatNchw, SimdTrue, SimdTrue);
-            if(!_scale16b.Enable())
+            if(!_floatScale.Enable())
 #endif
-                SYNET_ERROR("PowerLayer can't initialize Scale16b engine!");
+                SYNET_ERROR("PowerLayer can't initialize FloatScale engine!");
         }
 
         if (src[0] != dst[0])
@@ -127,9 +127,9 @@ namespace Synet
     void PowerLayer::Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread)
     {
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        if (_scale16b.Enable())
+        if (_floatScale.Enable())
         {
-            _scale16b.Forward(src[0]->RawData(), &_scale, &_shift, dst[0]->RawData());
+            _floatScale.Forward(src[0]->RawData(), &_scale, &_shift, dst[0]->RawData());
         }
         else
 #endif
