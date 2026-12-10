@@ -23,7 +23,6 @@
 */
 
 #include "Synet/Layers/Normalize/ScaledDotProductAttentionLayer.h"
-#include "Synet/Layers/Math/ScaleLayer.h"
 #include "Synet/Layers/SoftmaxLayer.h"
 #include "Synet/Utils/Gemm.h"
 
@@ -59,6 +58,14 @@ namespace Synet
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         _simdPermute.Init(Shp(_prev, _last), Shp(1, 0), SimdTensorData32f);
 #endif
+        if (!_fast)
+        {
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            _floatScale.Init(1, _prev * _last, SimdTensorData32f, SimdTensorData32f, SimdTensorFormatNchw, SimdTrue, SimdFalse);
+            if (!_floatScale.Enable())
+#endif
+                SYNET_ERROR("ScaledDotProductAttentionLayer can't initialize FloatScale engine!");
+        }
 
         std::stringstream desc;
         desc << _batch << "-" << _prev << "-" << _last << (_fast ? "-f" : "-p");
@@ -93,8 +100,12 @@ namespace Synet
             CpuGemm(CblasNoTrans, CblasNoTrans, _prev, _prev, _last, _scale*_scale, kbuf, _last, qbuf, _prev, 0.0f, abuf, _prev);
         else
         {
-            ScaleForward32f(kbuf, &_scale, NULL, 1, _prev, _last, kbuf, TensorFormatNchw, 1);
-            ScaleForward32f(query, &_scale, NULL, 1, _prev, _last, qbuf, TensorFormatNchw, 1);
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            _floatScale.Forward((const uint8_t*)kbuf, &_scale, NULL, (uint8_t*)kbuf);
+            _floatScale.Forward((const uint8_t*)query, &_scale, NULL, (uint8_t*)qbuf);
+#else
+            assert(0);
+#endif
             CpuGemm(CblasNoTrans, CblasNoTrans, _prev, _prev, _last, 1.0f, qbuf, _last, kbuf, _prev, 0.0f, abuf, _prev);
         }
         SoftmaxLayerForward32f(abuf, _prev, _prev, 1, abuf);
