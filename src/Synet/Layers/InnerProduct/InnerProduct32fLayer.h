@@ -72,8 +72,6 @@ namespace Synet
     protected:
         virtual void Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread);
 
-        void Forward(const float* src, const float* wgt, float* dst);
-
     private:
         int _internal;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
