@@ -25,7 +25,6 @@
 #include "Synet/Layers/Quantized/DynamicQuantizedInnerProductLayer.h"
 #include "Synet/Layers/Quantized/DynamicQuantizeLinearLayer.h"
 #include "Synet/Layers/Quantized/MatMulIntegerLayer.h"
-#include "Synet/Layers/Math/ScaleLayer.h"
 #include "Synet/Layers/Activation/PreluLayer.h"
 #include "Synet/Utils/Activation.h"
 
@@ -215,6 +214,11 @@ namespace Synet
             Layer::Extend8u(buf, 0, src[0]->Shape(), TensorFormatNchw);
             Layer::Extend32i(buf, 0, shape, TensorFormatNchw);
             Layer::Extend32f(buf, 0, Shp(_N), TensorFormatNchw);
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            _floatScale.Init(_N, ROW_QUANTIZATION ? 1 : _M, SimdTensorData32f, SimdTensorData32f, SimdTensorFormatNhwc, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
+            if (!_floatScale.Enable())
+#endif
+                SYNET_ERROR("DynamicQuantizedInnerProductLayer can't initialize FloatScale engine!");
         }
 
         std::stringstream desc;
@@ -280,7 +284,11 @@ namespace Synet
                     DynamicQuantizedInnerProductLayerCast(Layer::Buf32i(buf, 0), 1 * _N, pd);
 
                     const float* bias = _biasTerm ? weight[3].Data<float>() : NULL;
-                    ScaleForward32f(pd, norm, bias, _N, 1, 1, pd, TensorFormatNhwc, 0);
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+                    _floatScale.Forward((const uint8_t*)pd, norm, bias, (uint8_t*)pd);
+#else
+                    assert(0);
+#endif
 
                     Activation(pd, 1);
 
@@ -305,7 +313,11 @@ namespace Synet
                 DynamicQuantizedInnerProductLayerCast(Layer::Buf32i(buf, 0), _M * _N, dst[0]->Data<float>());
 
                 const float* bias = _biasTerm ? weight[3].Data<float>() : NULL;
-                ScaleForward32f(dst[0]->Data<float>(), norm, bias, _N, 1, _M, dst[0]->Data<float>(), TensorFormatNhwc, 0);
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+                _floatScale.Forward((const uint8_t*)dst[0]->Data<float>(), norm, bias, (uint8_t*)dst[0]->Data<float>());
+#else
+                assert(0);
+#endif
 
                 Activation(dst[0]->Data<float>(), _M);
             }
