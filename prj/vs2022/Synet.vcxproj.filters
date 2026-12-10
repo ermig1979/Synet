@@ -186,9 +186,6 @@
     <ClCompile Include="..\..\src\Synet\Layers\Math\AddLayer.cpp">
       <Filter>Layers\Math</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\Synet\Layers\Math\BiasLayer.cpp">
-      <Filter>Layers\Math</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\src\Synet\Layers\Math\BinaryOperationLayer.cpp">
       <Filter>Layers\Math</Filter>
     </ClCompile>
@@ -615,9 +612,6 @@
       <Filter>Layers\Reorder</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\Synet\Layers\Math\AddLayer.h">
-      <Filter>Layers\Math</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\src\Synet\Layers\Math\BiasLayer.h">
       <Filter>Layers\Math</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\Synet\Layers\Math\BinaryOperationLayer.h">
