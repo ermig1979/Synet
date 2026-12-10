@@ -54,7 +54,6 @@
 #include "Synet/Layers/Legacy/UpsampleLayer.h"
 
 #include "Synet/Layers/Math/AddLayer.h"
-#include "Synet/Layers/Math/BiasLayer.h"
 #include "Synet/Layers/Math/BinaryOperationLayer.h"
 #include "Synet/Layers/Math/CastLayer.h"
 #include "Synet/Layers/Math/EltwiseLayer.h"
