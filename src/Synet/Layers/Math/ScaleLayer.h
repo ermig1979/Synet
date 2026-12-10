@@ -32,10 +32,6 @@
 
 namespace Synet
 {
-    void ScaleForward32f(const float* src, const float* scale, const float* bias, size_t channels, size_t height, size_t width, float* dst, TensorFormat format, int compatibility);
-
-    //-------------------------------------------------------------------------------------------------
-
     class ScaleLayer : public Layer
     {
     public:
@@ -52,12 +48,9 @@ namespace Synet
     protected:
         virtual void Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread);
 
-        void Scale32f(const float* src, float* dst);
-
     private:
         TensorFormat _format, _processFormat;
         size_t _axis, _batch, _channels, _height, _width;
-        int _compatibility;
         bool _biasTerm, _src16b, _dst16b;
         Tensor _shift;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)

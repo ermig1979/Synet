@@ -28,66 +28,6 @@
 
 namespace Synet
 {
-    const int ONLY_FLOAT_SCALE = 1;
-
-    void ScaleForward32f(const float* src, const float* scale, const float* bias, size_t channels, size_t height, size_t width, float* dst, TensorFormat format, int compatibility)
-    {
-#if defined(SYNET_SIMD_LIBRARY_ENABLE) && !defined(SYNET_SIMD_SYNET_DISABLE)
-        SimdSynetScaleLayerForward(src, scale, bias, channels, height, width, dst, (SimdTensorFormatType)format, (SimdSynetCompatibilityType)compatibility);
-#else
-        if (format == TensorFormatNchw)
-        {
-            for (size_t c = 0; c < channels; ++c)
-            {
-                const float s = scale[c];
-                const float b = bias ? bias[c] : 0;
-                for (size_t h = 0; h < height; ++h)
-                {
-                    for (size_t w = 0; w < width; ++w)
-                    {
-                        dst[w] = src[w] * s + b;
-                    }
-                    src += width;
-                    dst += width;
-                }
-            }
-        }
-        else if (format == TensorFormatNhwc)
-        {
-            if (bias)
-            {
-                for (size_t h = 0; h < height; ++h)
-                {
-                    for (size_t w = 0; w < width; ++w)
-                    {
-                        for (size_t c = 0; c < channels; ++c)
-                            dst[c] = src[c] * scale[c] + bias[c];
-                        src += channels;
-                        dst += channels;
-                    }
-                }
-            }
-            else
-            {
-                for (size_t h = 0; h < height; ++h)
-                {
-                    for (size_t w = 0; w < width; ++w)
-                    {
-                        for (size_t c = 0; c < channels; ++c)
-                            dst[c] = src[c] * scale[c];
-                        src += channels;
-                        dst += channels;
-                    }
-                }
-            }
-        }
-        else
-            assert(0);
-#endif        
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
     template<class S, class D> void ScaleForward16b(const S* src, size_t batch, size_t channels, size_t spatial,
         TensorFormat format, const float* scale, const float* shift, D* dst)
     {
@@ -172,7 +112,7 @@ namespace Synet
         }
         const Tensor & scale = this->Weight()[0];
         _channels = scale.Size();
-        if (_src16b || _dst16b || ONLY_FLOAT_SCALE)
+        if (_src16b || _dst16b)
         {
             if (_biasTerm)
                 _shift.Share(this->Weight()[1]);
@@ -221,10 +161,16 @@ namespace Synet
         if (src[0]->Size() != _batch * _channels * _height * _width)
             SYNET_ERROR("ScaleLayer: can't process input shape: " << ToStr(src[0]->Shape()) << " for weight size " << _channels << " and axis " << _axis << " !");
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        if (_src16b || _dst16b || ONLY_FLOAT_SCALE)
-            _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
-                (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_processFormat, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
-#endif        
+        _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
+            (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_processFormat, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
+#endif
+        if (!_src16b && !_dst16b)
+        {
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            if (!_floatScale.Enable())
+#endif
+                SYNET_ERROR("ScaleLayer can't initialize FloatScale engine!");
+        }
         if (src[0] != dst[0])
         {
             if (_src16b == _dst16b && TensorUsers(Param().src()[0]) == 1 && !src[0]->Const())
@@ -253,7 +199,6 @@ namespace Synet
                 UsePerfStat();
             _const = false;
         }
-        _compatibility = 1;
         return true;
     }
 
@@ -269,7 +214,7 @@ namespace Synet
 
     void ScaleLayer::Forward(const TensorPtrs & src, const TensorPtrs & buf, const TensorPtrs & dst, size_t thread)
     {
-        if (_src16b || _dst16b || ONLY_FLOAT_SCALE)
+        if (_src16b || _dst16b)
         {
             const float* scale = this->Weight()[0].Data<float>();
             const float* shift = _shift.Data<float>();
@@ -294,23 +239,24 @@ namespace Synet
                     ScaleForward16b(src[0]->Data<float>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<uint16_t>());
                 else if (_src16b && !_dst16b)
                     ScaleForward16b(src[0]->Data<uint16_t>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<float>());
-                else
-                    ScaleForward16b(src[0]->Data<float>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<float>());
             }
         }
         else
-            Scale32f(src[0]->Data<float>(), dst[0]->Data<float>());
-    }
-
-    void ScaleLayer::Scale32f(const float * src, float * dst)
-    {
-        const float* scale = this->Weight()[0].Data<float>();
-        const float* bias = _biasTerm ? this->Weight()[1].Data<float>() : NULL;
-        for (size_t b = 0; b < _batch; ++b)
         {
-            ScaleForward32f(src, scale, bias, _channels, _height, _width, dst, _processFormat, _compatibility);
-            src += _channels * _height * _width;
-            dst += _channels * _height * _width;
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            const float* scale = this->Weight()[0].Data<float>();
+            const float* bias = _biasTerm ? this->Weight()[1].Data<float>() : NULL;
+            const uint8_t* src8 = src[0]->RawData();
+            uint8_t* dst8 = dst[0]->RawData();
+            for (size_t b = 0; b < _batch; ++b)
+            {
+                _floatScale.Forward(src8, scale, bias, dst8);
+                src8 += _channels * _height * _width * 4;
+                dst8 += _channels * _height * _width * 4;
+            }
+#else
+            assert(0);
+#endif
         }
     }
 }
