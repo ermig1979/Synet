@@ -52,6 +52,7 @@ namespace Synet
 
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         Simd::SynetPermute _simdPermute;
+        Simd::SynetFloatScale _floatScale;
 #endif
     };
 }
