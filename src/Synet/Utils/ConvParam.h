@@ -116,7 +116,7 @@ namespace Synet
                 srcW = src.Axis(-1);
             }
             srcT = src.GetType();
-            srcF = src.Format();
+            srcF = src.Format() == TensorFormatUnknown ? TensorFormatNchw : src.Format();
             dstT = dst.GetType() == TensorTypeUnknown ? srcT : dst.GetType();
             dstF = dst.Format() == TensorFormatUnknown ? srcF : dst.Format();
             return SetDst(conv, autoPad);
