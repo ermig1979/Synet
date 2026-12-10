@@ -22,10 +22,6 @@
 * SOFTWARE.
 */
 #include "Synet/Layers/Convolution/Convolution32fLayer.h"
-#include "Synet/Utils/ImgToCol.h"
-#include "Synet/Utils/Activation.h"
-#include "Synet/Utils/Gemm.h"
-#include "Synet/Layers/Activation/PreluLayer.h"
 
 namespace Synet
 {
@@ -54,13 +50,13 @@ namespace Synet
 
     bool Convolution32fLayer::Reshape(const TensorPtr& src, const TensorPtrs& buf, const TensorPtr& dst)
     {
-        const Tensors& weight = this->Weight();
         const ConvParam& conv = this->_conv;
         AlgParam & alg = this->_alg;
         if(src->GetType() != TensorType32f || dst->GetType() != TensorType32f)
             SYNET_ERROR("Convolution32fLayer supports only FP32 input and output!");
         dst->Reshape(TensorType32f, conv.DstShape(alg.batch), src->Format());
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        const Tensors& weight = this->Weight();
         _convolution32f.Init(alg.batch, (const SimdConvolutionParameters*)&conv);
         if (_convolution32f.Enable())
         {
@@ -72,8 +68,10 @@ namespace Synet
             }
         }
         else
+            SYNET_ERROR("Convolution32fLayer can't create SimdSynetConvolution32f backend!");
+#else
+        SYNET_ERROR("Convolution32fLayer requires Simd Library!");
 #endif
-            Layer::Extend32f(buf, 0, Shp(conv.ImgSize()), src->Format());
         return true;
     }
 
@@ -95,82 +93,6 @@ namespace Synet
             }
             _convolution32f.Forward(src, buf, dst);
         }
-        else
 #endif
-        {
-            const float * weight = _alg.constW == 0 ? wgt : this->Weight()[0].Data<float>();
-            const ConvParam& conv = this->_conv;
-            const AlgParam& alg = this->_alg;
-            for (size_t b = 0; b < alg.batch; ++b)
-            {
-                const float * tmp = src;
-                if (!alg.is1x1)
-                {
-                    if (alg.trans)
-                        Synet::ImgToRow(tmp, conv.srcH, conv.srcW, conv.srcC, conv.kernelY, conv.kernelX, 
-                            conv.padY, conv.padX, conv.padH, conv.padW, conv.strideY, conv.strideX, 
-                            conv.dilationY, conv.dilationX, conv.group, (const float*)NULL, buf);
-                    else
-                        Synet::ImgToCol(tmp, conv.srcC, conv.srcH, conv.srcW, conv.kernelY, conv.kernelX, 
-                            conv.padY, conv.padX, conv.padH, conv.padW, conv.strideY, conv.strideX, 
-                            conv.dilationY, conv.dilationX, (const float*)NULL, buf);
-                    tmp = buf;
-                }
-                if (alg.trans)
-                {
-                    assert(conv.group == 1 || conv.group == conv.srcC);
-                    for (size_t g = 0; g < conv.group; ++g)
-                        CpuGemm(CblasNoTrans, CblasNoTrans, alg.siS, alg.siD, alg.siW, 1.0f, tmp + alg.grS * g, alg.ldS,
-                            weight + alg.grW * g, alg.ldW, 0.0f, dst + alg.grD * g, alg.ldD);
-                }
-                else
-                {
-                    for (size_t g = 0; g < conv.group; ++g)
-                        CpuGemm(CblasNoTrans, CblasNoTrans, alg.siD, alg.siS, alg.siW, 1.0f, weight + alg.grW * g, alg.ldW,
-                            tmp + alg.grS * g, alg.ldS, 0.0f, dst + alg.grD * g, alg.ldD);
-                }
-                if (alg.bias)
-                    CpuAddBias(this->Weight()[alg.constW].Data<float>(), conv.dstC, conv.dstH*conv.dstW, dst, alg.trans);
-                switch (conv.activation)
-                {
-                case ActivationFunctionTypeIdentity:
-                    break;
-                case ActivationFunctionTypeRelu:
-                    CpuRelu(dst, alg.dSize, 0.0f, dst);
-                    break;
-                case ActivationFunctionTypeLeakyRelu:
-                    CpuRelu(dst, alg.dSize, alg.params[0], dst);
-                    break;
-                case ActivationFunctionTypeRestrictRange:
-                    CpuRestrictRange(dst, alg.dSize, alg.params[0], alg.params[1], dst);
-                    break;
-                case ActivationFunctionTypePrelu:
-                    PreluLayerForward(dst, this->Weight().back().Data<float>(), conv.dstC, conv.dstH * conv.dstW, dst, alg.trans ? TensorFormatNhwc : TensorFormatNchw);
-                    break;
-                case ActivationFunctionTypeElu:
-                    CpuElu(dst, alg.dSize, alg.params[0], dst);
-                    break;
-                case ActivationFunctionTypeHswish:
-                    CpuHswish(dst, alg.dSize, alg.params[0], alg.params[1], dst);
-                    break;
-                case ActivationFunctionTypeMish:
-                    CpuMish(dst, alg.dSize, alg.params[0], dst);
-                    break;
-                case ActivationFunctionTypeHardSigmoid:
-                    CpuHardSigmoid(dst, alg.dSize, alg.params[0], alg.params[1], dst);
-                    break;
-                case ActivationFunctionTypeSwish:
-                    CpuSwish(dst, alg.dSize, dst);
-                    break;
-                case ActivationFunctionTypeGelu:
-                    CpuGelu(dst, alg.dSize, dst);
-                    break;
-                default:
-                    assert(0);
-                }
-                src += alg.sSize;
-                dst += alg.dSize;
-            }
-        }
     }
 }
