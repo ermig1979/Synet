@@ -28,6 +28,8 @@
 
 namespace Synet
 {
+    const int ONLY_FLOAT_SCALE = 1;
+
     void ScaleForward32f(const float* src, const float* scale, const float* bias, size_t channels, size_t height, size_t width, float* dst, TensorFormat format, int compatibility)
     {
 #if defined(SYNET_SIMD_LIBRARY_ENABLE) && !defined(SYNET_SIMD_SYNET_DISABLE)
@@ -170,7 +172,7 @@ namespace Synet
         }
         const Tensor & scale = this->Weight()[0];
         _channels = scale.Size();
-        if (_src16b || _dst16b)
+        if (_src16b || _dst16b || ONLY_FLOAT_SCALE)
         {
             if (_biasTerm)
                 _shift.Share(this->Weight()[1]);
@@ -218,13 +220,13 @@ namespace Synet
         }
         if (src[0]->Size() != _batch * _channels * _height * _width)
             SYNET_ERROR("ScaleLayer: can't process input shape: " << ToStr(src[0]->Shape()) << " for weight size " << _channels << " and axis " << _axis << " !");
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        if (_src16b || _dst16b || ONLY_FLOAT_SCALE)
+            _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
+                (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_processFormat, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
+#endif        
         if (src[0] != dst[0])
         {
-#if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            if (_src16b || _dst16b)
-                _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
-                    (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_format, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
-#endif
             if (_src16b == _dst16b && TensorUsers(Param().src()[0]) == 1 && !src[0]->Const())
                 dst[0]->Share(*src[0]);
             else
@@ -267,7 +269,7 @@ namespace Synet
 
     void ScaleLayer::Forward(const TensorPtrs & src, const TensorPtrs & buf, const TensorPtrs & dst, size_t thread)
     {
-        if (_src16b || _dst16b)
+        if (_src16b || _dst16b || ONLY_FLOAT_SCALE)
         {
             const float* scale = this->Weight()[0].Data<float>();
             const float* shift = _shift.Data<float>();
@@ -292,6 +294,8 @@ namespace Synet
                     ScaleForward16b(src[0]->Data<float>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<uint16_t>());
                 else if (_src16b && !_dst16b)
                     ScaleForward16b(src[0]->Data<uint16_t>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<float>());
+                else
+                    ScaleForward16b(src[0]->Data<float>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<float>());
             }
         }
         else
