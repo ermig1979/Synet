@@ -24,50 +24,8 @@
 
 #include "Synet/Layers/Math/ScaleLayer.h"
 
-#include "Synet/Quantization/Bf16.h"
-
 namespace Synet
 {
-    template<class S, class D> void ScaleForward16b(const S* src, size_t batch, size_t channels, size_t spatial,
-        TensorFormat format, const float* scale, const float* shift, D* dst)
-    {
-        for (size_t b = 0; b < batch; ++b)
-        {
-            if (format == TensorFormatNchw)
-            {
-                for (size_t c = 0; c < channels; ++c)
-                {
-                    float _scale = scale[c];
-                    float _shift = shift[c];
-                    for (size_t s = 0; s < spatial; ++s)
-                    {
-                        float value = Convert<S, float>(src[s]);
-                        dst[s] = Convert<float, D>(value * _scale + _shift);
-                    }
-                    src += spatial;
-                    dst += spatial;
-                }
-            }
-            else if (format == TensorFormatNhwc)
-            {
-                for (size_t s = 0; s < spatial; ++s)
-                {
-                    for (size_t c = 0; c < channels; ++c)
-                    {
-                        float value = Convert<S, float>(src[c]);
-                        dst[c] = Convert<float, D>(value * scale[c] + shift[c]);
-                    }
-                    src += channels;
-                    dst += channels;
-                }
-            }
-            else
-                assert(0);
-        }
-    }
-
-    //-------------------------------------------------------------------------------------------------
-
     ScaleLayer::ScaleLayer(const LayerParam & param, Context* context)
         : Layer(param, context)
     {
