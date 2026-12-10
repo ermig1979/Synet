@@ -46,15 +46,9 @@ namespace Synet
 
         virtual void Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread);
 
-        void Forward(const float* src, float* buf, float* dst);
-
     private:
-        bool _transW;
-        size_t _ldW, _ldS, _ldD, _grW, _grS, _grD, _siW, _siS, _siD;
-
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         Simd::SynetDeconvolution32f _deconvolution32f;
 #endif
-        Tensor _weightT;
     };
 }
