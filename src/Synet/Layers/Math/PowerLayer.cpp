@@ -22,7 +22,6 @@
 * SOFTWARE.
 */
 
-#include "Synet/Layers/Math/ScaleLayer.h"
 #include "Synet/Layers/Math/PowerLayer.h"
 
 namespace Synet
@@ -73,16 +72,6 @@ namespace Synet
         if(src[0]->GetType() != TensorType32f && _power != 1.0f)
             SYNET_ERROR("PowerLayer parameter 'power' must be 1.0 for non FP32 tensors!");
 
-        if (!disable16b && (_src16b || _dst16b))
-        {
-#if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            _floatScale.Init(1, _size, (SimdTensorDataType)src[0]->GetType(),
-                (SimdTensorDataType)dst[0]->GetType(), SimdTensorFormatNchw, SimdTrue, SimdTrue);
-            if(!_floatScale.Enable())
-#endif
-                SYNET_ERROR("PowerLayer can't initialize FloatScale engine!");
-        }
-
         if (src[0] != dst[0])
         {
             const Shape& shape = src[0]->Shape();
@@ -100,6 +89,16 @@ namespace Synet
                     dst[0]->Reshape(TensorType32f, shape, format);
             }
         }
+        if ((!disable16b && (_src16b || _dst16b)) || (src[0]->GetType() == TensorType32f && _power == 1.0f))
+        {
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            _floatScale.Init(1, _size, (SimdTensorDataType)src[0]->GetType(),
+                (SimdTensorDataType)dst[0]->GetType(), SimdTensorFormatNchw, SimdTrue, SimdTrue);
+            if(!_floatScale.Enable())
+#endif
+                SYNET_ERROR("PowerLayer can't initialize FloatScale engine!");
+        }
+
         if (src[0]->Const())
         {
             Forward(src, buf, dst, 0);
@@ -130,21 +129,12 @@ namespace Synet
         if (_floatScale.Enable())
         {
             _floatScale.Forward(src[0]->RawData(), &_scale, &_shift, dst[0]->RawData());
+            return;
         }
-        else
 #endif
-        if (src[0]->GetType() == TensorType32f)
-        {
-            const float* pSrc = src[0]->Data<float>();
-            float* pDst = dst[0]->Data<float>();
-            if (_power == 1.0f)
-                ScaleForward32f(pSrc, &_scale, &_shift, 1, 1, _size, pDst, TensorFormatNchw, 0);
-            else
-                Power32f(pSrc, _size, _scale, _shift, _power, pDst);
-        } 
+        if (src[0]->GetType() == TensorType32f && _power != 1.0f)
+            Power32f(src[0]->Data<float>(), _size, _scale, _shift, _power, dst[0]->Data<float>());
         else if (src[0]->GetType() == TensorType32i)
-        {
-           Scale32i(src[0]->Data<int32_t>(), _size, (int32_t)_scale, (int32_t)_shift, dst[0]->Data<int32_t>());
-        }
+            Scale32i(src[0]->Data<int32_t>(), _size, (int32_t)_scale, (int32_t)_shift, dst[0]->Data<int32_t>());
     }
 }
