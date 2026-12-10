@@ -23,7 +23,6 @@
 */
 
 #include "Synet/Layers/Normalize/SqueezeExcitationLayer.h"
-#include "Synet/Layers/Math/ScaleLayer.h"
 #include "Synet/Layers/InnerProduct/InnerProduct32fLayer.h"
 #include "Synet/Layers/Activation/PreluLayer.h"
 #include "Synet/Utils/Activation.h"
@@ -165,8 +164,17 @@ namespace Synet
             else
                 dst[0]->Reshape(TensorType32f, src[0]->Shape(), _format);
         }
+        if (!_src16b)
+        {
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        if (_src16b || _dst16b)
+            _floatScale.Init(_channels, _height * _width, SimdTensorData32f, SimdTensorData32f,
+                (SimdTensorFormatType)_format, SimdTrue, SimdFalse);
+            if (!_floatScale.Enable())
+#endif
+                SYNET_ERROR("SqueezeExcitationLayer can't initialize FloatScale engine!");
+        }
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        else
             _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
                 (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_format, SimdTrue, SimdFalse);
 #endif
@@ -211,7 +219,11 @@ namespace Synet
             ChannelSum(src, _channels, _height, _width, _format, sum);
             CpuScale(sum, _channels, _kAvg, norm0);
             Normalize(norm0, norm1);
-            ScaleForward32f(src, norm0, NULL, _channels, _height, _width, dst, _format, 0);
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            _floatScale.Forward((const uint8_t*)src, norm0, NULL, (uint8_t*)dst);
+#else
+            assert(0);
+#endif
             src += _size, dst += _size;
         }
     }
