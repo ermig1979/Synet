@@ -24,7 +24,6 @@
 
 #include "Synet/Layers/Quantized/QuantizedSqueezeExcitationLayer.h"
 
-#include "Synet/Layers/Math/ScaleLayer.h"
 #include "Synet/Layers/InnerProduct/InnerProduct32fLayer.h"
 #include "Synet/Layers/Activation/PreluLayer.h"
 #include "Synet/Utils/Activation.h"

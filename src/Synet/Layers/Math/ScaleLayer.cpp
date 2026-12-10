@@ -83,25 +83,38 @@ namespace Synet
 
     bool ScaleLayer::Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init)
     {
-        const ScaleParam & param = this->Param().scale();
-        _axis = src[0]->Index(param.axis());
-        _biasTerm = param.biasTerm();
+        LayerType type = this->Param().type();
+        if (type == LayerTypeBias)
+        {
+            const BiasParam& param = this->Param().bias();
+            _axis = src[0]->Index(param.axis());
+            _hasNorm = 0;
+            _hasBias = 1;
+        }
+        else if (type == LayerTypeScale)
+        {
+            const ScaleParam& param = this->Param().scale();
+            _axis = src[0]->Index(param.axis());
+            _hasNorm = 1;
+            _hasBias = param.biasTerm() ? 1 : 0;
+        }
+        else
+            SYNET_ERROR("ScaleLayer supports Bias and Scale type!");
         if (src.size() != 1 || dst.size() != 1)
             SYNET_ERROR("ScaleLayer supports only 1 input and 1 output!");
-        if (src[0]->GetType() != TensorType32f && src[0]->GetType() != TensorType16b)
+        _srcType = src[0]->GetType();
+        if (_srcType != TensorType32f && _srcType != TensorType16b)
             SYNET_ERROR("ScaleLayer input must have FP32 or BF16 type!");
-        if (dst[0]->GetType() != TensorType32f && dst[0]->GetType() != TensorType16b)
+        _dstType = dst[0]->GetType();
+        if (_dstType != TensorType32f && _dstType != TensorType16b)
             SYNET_ERROR("ScaleLayer output must have FP32 or BF16 type!");
-        _src16b = src[0]->GetType() == TensorType16b;
-        _dst16b = dst[0]->GetType() == TensorType16b;
+
         _format = src[0]->Format();
         _processFormat = _format;
-        if (this->Weight().empty())
-            SYNET_ERROR("ScaleLayer weights are absent!");
-        if (_biasTerm)
+        if (this->Weight().size() != _hasNorm + _hasBias)
+            SYNET_ERROR("Check count of " << Cpl::ToStr(type) << "Layer weights!");
+        if (_hasNorm && _hasBias)
         {
-            if (this->Weight().size() < 2)
-                SYNET_ERROR("ScaleLayer bias weight is absent!");
             if (this->Weight()[0].Shape() != this->Weight()[1].Shape())
             {
                 if (SignificantDimsCount(this->Weight()[0].Shape()) != 1 || 
@@ -110,22 +123,27 @@ namespace Synet
                     SYNET_ERROR("ScaleLayer scale and bias weights have different shapes: " << ToStr(this->Weight()[0].Shape()) << " != " << ToStr(this->Weight()[1].Shape()) << "!");
             }
         }
-        const Tensor & scale = this->Weight()[0];
-        _channels = scale.Size();
-        if (_src16b || _dst16b)
+        if (_hasNorm)
         {
-            if (_biasTerm)
-                _shift.Share(this->Weight()[1]);
-            else
-                _shift.Reshape(TensorType32f, Shp(_channels), TensorFormatUnknown, 0.0f);
+            _norm = this->Weight()[0].Data<float>();
+            _channels = this->Weight()[0].Size();
+            if (_hasBias)
+                _bias = this->Weight()[1].Data<float>();
         }
-        if (scale.Size() == src[0]->Size())
+        else
+        {
+            _bias = this->Weight()[0].Data<float>();
+            _channels = this->Weight()[0].Size();
+        }
+        if (_channels == src[0]->Size())
         {
             _batch = 1;
-            _height = 1;
-            _width = 1;
+            _spatial = 1;
             if (_format == TensorFormatUnknown)
+            {
                 _format = TensorFormatNchw;
+                _processFormat = TensorFormatNhwc;
+            }
         }
         else
         {
@@ -133,56 +151,40 @@ namespace Synet
             {
                 _processFormat = TensorFormatNhwc;
                 _batch = src[0]->Axis(0);
-                _height = src[0]->Axis(1);
-                _width = src[0]->Axis(2);
+                _spatial = src[0]->Axis(1) * src[0]->Axis(2);
             }
             else
             {
                 _batch = src[0]->Size(0, _axis);
                 if (src[0]->Count() < 4)
-                {
-                    _height = 1;
-                    _width = src[0]->Size() / _batch / _channels;
-                }
+                    _spatial = src[0]->Size() / _batch / _channels;
                 else
-                {
-                    _height = _format == TensorFormatNhwc ? src[0]->Axis(1) : src[0]->Axis(2);
-                    _width = _format == TensorFormatNhwc ? src[0]->Axis(2) : src[0]->Axis(3);
-                }
+                    _spatial = _format == TensorFormatNhwc ? src[0]->Size(1, 3) : src[0]->Size(2, 4);
             }
             if (src[0]->Count() == 3 && _format == TensorFormatNchw && src[0]->Axis(2) == _channels && src[0]->Axis(1) != _channels)
             {
                 _processFormat = TensorFormatNhwc;
                 _batch = src[0]->Axis(0);
-                _height = 1;
-                _width = src[0]->Axis(1);
+                _spatial = src[0]->Axis(1);
             }
         }
-        if (src[0]->Size() != _batch * _channels * _height * _width)
+        if (src[0]->Size() != _batch * _channels * _spatial)
             SYNET_ERROR("ScaleLayer: can't process input shape: " << ToStr(src[0]->Shape()) << " for weight size " << _channels << " and axis " << _axis << " !");
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-        _floatScale.Init(_channels, _height * _width, (SimdTensorDataType)src[0]->GetType(),
-            (SimdTensorDataType)dst[0]->GetType(), (SimdTensorFormatType)_processFormat, SimdTrue, _biasTerm ? SimdTrue : SimdFalse);
+        _floatScale.Init(_channels, _spatial, (SimdTensorDataType)_srcType, (SimdTensorDataType)_dstType,
+            (SimdTensorFormatType)_processFormat, SimdBool(_hasNorm), SimdBool(_hasBias));
+        if (!_floatScale.Enable())
 #endif
-        if (!_src16b && !_dst16b)
-        {
-#if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            if (!_floatScale.Enable())
-#endif
-                SYNET_ERROR("ScaleLayer can't initialize FloatScale engine!");
-        }
+            SYNET_ERROR("ScaleLayer can't initialize FloatScale engine!");
         if (src[0] != dst[0])
         {
-            if (_src16b == _dst16b && TensorUsers(Param().src()[0]) == 1 && !src[0]->Const())
+            if (_srcType == _dstType && TensorUsers(Param().src()[0]) == 1 && !src[0]->Const())
                 dst[0]->Share(*src[0]);
             else
-            {
-                if (_dst16b)
-                    dst[0]->Reshape(TensorType16b, src[0]->Shape(), _format);
-                else
-                    dst[0]->Reshape(TensorType32f, src[0]->Shape(), _format);
-            }
+                dst[0]->Reshape(_dstType, src[0]->Shape(), _format);
         }
+        _srcStep = _channels * _spatial * GetTensorTypeSize(_srcType);
+        _dstStep = _channels * _spatial * GetTensorTypeSize(_dstType);
         if (src[0]->Const())
         {
             Forward(src, buf, dst, 0);
@@ -193,7 +195,7 @@ namespace Synet
         {
             if (Options().BFloat16Enable())
             {
-                UsePerfStat(ToChar(src[0]->GetType()) + ToChar(dst[0]->GetType()) + " " + Cpl::ToStr(_batch) + "x" + Cpl::ToStr(_channels) + "x" + Cpl::ToStr(_height) + "x" + Cpl::ToStr(_width));
+                UsePerfStat(ToChar(src[0]->GetType()) + ToChar(dst[0]->GetType()) + " " + Cpl::ToStr(_batch) + "x" + Cpl::ToStr(_channels) + "x" + Cpl::ToStr(_spatial));
             }
             else
                 UsePerfStat();
@@ -202,61 +204,24 @@ namespace Synet
         return true;
     }
 
-    size_t ScaleLayer::MemoryUsage() const
-    { 
-        return Layer::MemoryUsage() + _shift.MemoryUsage();
-    }
-
     int64_t ScaleLayer::Flop() const
     {
-        return _batch * _channels * _height * _width * 2;
+        return _batch * _channels * _spatial * 2;
     }
 
     void ScaleLayer::Forward(const TensorPtrs & src, const TensorPtrs & buf, const TensorPtrs & dst, size_t thread)
     {
-        if (_src16b || _dst16b)
-        {
-            const float* scale = this->Weight()[0].Data<float>();
-            const float* shift = _shift.Data<float>();
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            if (_floatScale.Enable())
-            {
-                const uint8_t* src8 = src[0]->RawData();
-                uint8_t* dst8 = dst[0]->RawData();
-                for (size_t b = 0; b < _batch; ++b)
-                {
-                    _floatScale.Forward(src8, scale, shift, dst8);
-                    src8 += _channels * _height * _width * (_src16b ? 2 : 4);
-                    dst8 += _channels * _height * _width * (_dst16b ? 2 : 4);
-                }
-            }
-            else
-#endif
-            {
-                if (_src16b && _dst16b)
-                    ScaleForward16b(src[0]->Data<uint16_t>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<uint16_t>());
-                else if (!_src16b && _dst16b)
-                    ScaleForward16b(src[0]->Data<float>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<uint16_t>());
-                else if (_src16b && !_dst16b)
-                    ScaleForward16b(src[0]->Data<uint16_t>(), _batch, _channels, _height * _width, _processFormat, scale, shift, dst[0]->Data<float>());
-            }
+        const uint8_t* src8 = src[0]->RawData();
+        uint8_t* dst8 = dst[0]->RawData();
+        for (size_t b = 0; b < _batch; ++b)
+        {
+            _floatScale.Forward(src8, _norm, _bias, dst8);
+            src8 += _srcStep;
+            dst8 += _dstStep;
         }
-        else
-        {
-#if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            const float* scale = this->Weight()[0].Data<float>();
-            const float* bias = _biasTerm ? this->Weight()[1].Data<float>() : NULL;
-            const uint8_t* src8 = src[0]->RawData();
-            uint8_t* dst8 = dst[0]->RawData();
-            for (size_t b = 0; b < _batch; ++b)
-            {
-                _floatScale.Forward(src8, scale, bias, dst8);
-                src8 += _channels * _height * _width * 4;
-                dst8 += _channels * _height * _width * 4;
-            }
 #else
-            assert(0);
+        assert(0);
 #endif
-        }
     }
 }

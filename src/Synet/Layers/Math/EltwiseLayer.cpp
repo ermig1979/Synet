@@ -24,7 +24,6 @@
 */
 
 #include "Synet/Layers/Math/EltwiseLayer.h"
-#include "Synet/Layers/Math/ScaleLayer.h"
 
 #include "Synet/Utils/Math.h"
 

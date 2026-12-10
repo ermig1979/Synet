@@ -41,18 +41,17 @@ namespace Synet
 
         virtual bool Reshape(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, bool init);
 
-        virtual size_t MemoryUsage() const;
-
         virtual int64_t Flop() const;
 
     protected:
         virtual void Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread);
 
     private:
+        TensorType _srcType, _dstType;
         TensorFormat _format, _processFormat;
-        size_t _axis, _batch, _channels, _height, _width;
-        bool _biasTerm, _src16b, _dst16b;
-        Tensor _shift;
+        size_t _axis, _batch, _channels, _spatial, _srcStep, _dstStep;
+        int _hasNorm, _hasBias;
+        const float* _norm, * _bias;
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         Simd::SynetFloatScale _floatScale;
 #endif
