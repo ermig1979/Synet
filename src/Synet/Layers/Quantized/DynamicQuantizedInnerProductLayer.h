@@ -62,6 +62,7 @@ namespace Synet
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         Simd::SynetDynamicQuantizedInnerProduct32f _dynamicQuantizedInnerProduct32f;
         Simd::SynetDynamicQuantizedInnerProduct16b _dynamicQuantizedInnerProduct16b;
+        Simd::SynetFloatScale _floatScale;
 #endif
     };
 }
