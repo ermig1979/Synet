@@ -26,6 +26,10 @@
 
 #include "Synet/Layer.h"
 
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+#include "Simd/SimdSynet.hpp"
+#endif
+
 namespace Synet
 {
     class FusedLayer : public Layer
@@ -89,5 +93,9 @@ namespace Synet
         {
             float params[4];
         } _t11;
+
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+        Simd::SynetFloatScale _floatScale;
+#endif
     };
 }

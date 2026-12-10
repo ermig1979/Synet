@@ -24,8 +24,6 @@
 
 #include "Synet/Layers/Legacy/FusedLayer.h"
 
-#include "Synet/Layers/Math/ScaleLayer.h"
-
 namespace Synet
 {
     template <class T> SYNET_INLINE T FusedLayerForward0(T x, T s)
@@ -498,6 +496,14 @@ namespace Synet
         _num = src[0]->Size(0, fused.axis());
         _size = src[0]->Size() / _count / _num;
         assert(_num*_size*_count == src[0]->Size());
+        if (_type == 10)
+        {
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+            _floatScale.Init(_count, _size, SimdTensorData32f, SimdTensorData32f, (SimdTensorFormatType)_format, SimdTrue, SimdTrue);
+            if (!_floatScale.Enable())
+#endif
+                SYNET_ERROR("FusedLayer V10 can't initialize FloatScale engine!");
+        }
         Shape shape = src[0]->Shape();
         if (_type == 4)
             shape[_trans ? 3 : 1] *= 2;
@@ -551,7 +557,11 @@ namespace Synet
                 FusedLayerForwardCpu4(src, _t4.bias0.Data<float>(), &_t4.scale1, &_t4.bias1, _count, _size, dst, _trans);
                 break;
             case 10:
-                ScaleForward32f(src, _t0.scale.Data<float>(), _t0.bias.Data<float>(), _count, 1, _size, dst, _format, 0);
+#if defined(SYNET_SIMD_LIBRARY_ENABLE)
+                _floatScale.Forward((const uint8_t*)src, _t0.scale.Data<float>(), _t0.bias.Data<float>(), (uint8_t*)dst);
+#else
+                assert(0);
+#endif
                 break;
             case 11:
                 FusedLayerForwardCpu11(src, _count*_size, _t11.params, dst);
