@@ -204,29 +204,6 @@ namespace Synet
             dst[i] = src[i]*scale;
     }
 
-    template <typename T> void CpuAddBias(const T * bias, size_t count, size_t size, T * dst, int trans = 0)
-    {
-        if (trans)
-        {
-            for (size_t j = 0; j < size; ++j)
-            {
-                for (size_t i = 0; i < count; ++i)
-                    dst[i] += bias[i];
-                dst += count;
-            }
-        }
-        else
-        {
-            for (size_t i = 0; i < count; ++i)
-            {
-                const T value = bias[i];
-                for (size_t j = 0; j < size; ++j)
-                    dst[j] += value;
-                dst += size;
-            }
-        }
-    }
-
     template <typename T> T CpuAbsSum(const T * src, size_t size)
     {
         T sum = 0;
@@ -252,11 +229,6 @@ namespace Synet
     template <> SYNET_INLINE void CpuSet<float>(size_t size, float value, float * dst)
     {
         ::SimdFill32f(dst, size, &value);
-    }
-
-    template <> SYNET_INLINE void CpuAddBias<float>(const float * bias, size_t count, size_t size, float * dst, int trans)
-    {
-        ::SimdSynetAddBias(bias, count, size, dst, (::SimdTensorFormatType)trans);
     }
 #endif
 }
