@@ -22,10 +22,7 @@
 * SOFTWARE.
 */
 
-#include "Synet/Utils/Gemm.h"
 #include "Synet/Layers/InnerProduct/InnerProduct32fLayer.h"
-#include "Synet/Utils/Activation.h"
-#include "Synet/Layers/Activation/PreluLayer.h"
 
 namespace Synet
 {
@@ -59,35 +56,38 @@ namespace Synet
         dstShape.resize(_axis + 1);
         dstShape[_axis] = _N;
         dst[0]->Reshape(TensorType32f, dstShape, TensorFormatNchw);
-        if (!_transA)
-        {
+        if (_transA)
+            SYNET_ERROR("InnerProduct32fLayer does not support transposed A matrix!");
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
-            _innerProduct32f.Init(_M, _N, _K, _transB ? SimdFalse : SimdTrue, src.size() == 1 ? SimdTrue : SimdFalse,
-                _biasTerm ? SimdTrue : SimdFalse, (SimdConvolutionActivationType)_activation);
-            if (_innerProduct32f.Enable())
-            {
-                const float* weight = src.size() == 1 ? this->Weight()[0].Data<float>() : NULL;
-                size_t biasIndex = src.size() == 1 ? 1 : 0;
-                const float* bias = _biasTerm ? this->Weight()[biasIndex].Data<float>() : NULL;
-                size_t paramsIndex = biasIndex + (_biasTerm ? 1 : 0);
-                const float* params = _activation == ActivationFunctionTypePrelu ? this->Weight()[paramsIndex].Data<float>() : _params;
-                _innerProduct32f.SetParams(weight, (SimdBool*)&_internal, bias, params);
-                Layer::Extend32f(buf, 0, Shp(_innerProduct32f.ExternalBufferSize()), src[0]->Format());
-            }
-#endif
+        _innerProduct32f.Init(_M, _N, _K, _transB ? SimdFalse : SimdTrue, src.size() == 1 ? SimdTrue : SimdFalse,
+            _biasTerm ? SimdTrue : SimdFalse, (SimdConvolutionActivationType)_activation);
+        if (_innerProduct32f.Enable())
+        {
+            const float* weight = src.size() == 1 ? this->Weight()[0].Data<float>() : NULL;
+            size_t biasIndex = src.size() == 1 ? 1 : 0;
+            const float* bias = _biasTerm ? this->Weight()[biasIndex].Data<float>() : NULL;
+            size_t paramsIndex = biasIndex + (_biasTerm ? 1 : 0);
+            const float* params = _activation == ActivationFunctionTypePrelu ? this->Weight()[paramsIndex].Data<float>() : _params;
+            _innerProduct32f.SetParams(weight, (SimdBool*)&_internal, bias, params);
+            Layer::Extend32f(buf, 0, Shp(_innerProduct32f.ExternalBufferSize()), src[0]->Format());
         }
+        else
+            SYNET_ERROR("InnerProduct32fLayer can't create SimdSynetInnerProduct32f backend!");
+#else
+        SYNET_ERROR("InnerProduct32fLayer requires Simd Library!");
+#endif
         return true;
     }
 
     void InnerProduct32fLayer::Forward(const TensorPtrs& src, const TensorPtrs& buf, const TensorPtrs& dst, size_t thread)
     {
-        const float* A = src[0]->Data<float>();
-        const float* B = src.size() > 1 ? src[1]->Data<float>() : NULL;
-        float* buf0 = Layer::Buf32f(buf, 0);
-        float* C = dst[0]->Data<float>();
 #if defined(SYNET_SIMD_LIBRARY_ENABLE)
         if (_innerProduct32f.Enable())
         {
+            const float* A = src[0]->Data<float>();
+            const float* B = src.size() > 1 ? src[1]->Data<float>() : NULL;
+            float* buf0 = Layer::Buf32f(buf, 0);
+            float* C = dst[0]->Data<float>();
             for (size_t b = 0; b < _batch; ++b)
             {
                 _innerProduct32f.Forward(A, B, buf0, C);
@@ -95,78 +95,7 @@ namespace Synet
                 B += _K * _N;
                 C += _M * _N;
             }
-            return;
         }
 #endif
-        if (src.size() > 1)
-        {
-            for(size_t b = 0; b < _batch; ++b)
-            {
-                Forward(A, B, C);
-                A += _M * _K;
-                B += _K * _N;
-                C += _M * _N;
-            }
-        }
-        else
-        {
-            const float* wgt = this->Weight()[0].Data<float>();
-            Forward(A, wgt, C);
-        }
-    }
-
-    void InnerProduct32fLayer::Forward(const float * src, const float* wgt, float* dst)
-    {
-        const float* bias = _biasTerm ? this->Weight()[1].Data<float>() : NULL;
-        if (!_transB && _M == 1 && _activation == ActivationFunctionTypeIdentity)
-            Detail::InnerProductLayerForwardCpu(src, wgt, bias, _N, _K, dst);
-        else
-        {
-            size_t lds = _transA ? _M : _K;
-            size_t ldw = _transB ? _N : _K;
-            CpuGemm(_transA ? CblasTrans : CblasNoTrans, _transB ? CblasNoTrans : CblasTrans, _M, _N, _K, 1.0f, src, lds, wgt, ldw, 0.0f, dst, _N);
-            if (_biasTerm)
-            {
-                for (size_t i = 0; i < _M; ++i)
-                    CpuAddBias(bias, _N, 1, dst + i * _N);
-            }
-            switch (_activation)
-            {
-            case ActivationFunctionTypeIdentity:
-                break;
-            case ActivationFunctionTypeRelu:
-                CpuRelu(dst, _M * _N, 0.0f, dst);
-                break;
-            case ActivationFunctionTypeLeakyRelu:
-                CpuRelu(dst, _M * _N, _params[0], dst);
-                break;
-            case ActivationFunctionTypeRestrictRange:
-                CpuRestrictRange(dst, _M * _N, _params[0], _params[1], dst);
-                break;
-            case ActivationFunctionTypePrelu:
-                PreluLayerForward(dst, this->Weight().back().Data<float>(), _N, _M, dst, TensorFormatNchw);
-                break;
-            case ActivationFunctionTypeElu:
-                CpuElu(dst, _M * _N, _params[0], dst);
-                break;
-            case ActivationFunctionTypeHswish:
-                CpuHswish(dst, _M * _N, _params[0], _params[1], dst);
-                break;
-            case ActivationFunctionTypeMish:
-                CpuMish(dst, _M * _N, _params[0], dst);
-                break;
-            case ActivationFunctionTypeHardSigmoid:
-                CpuHardSigmoid(dst, _M * _N, _params[0], _params[1], dst);
-                break;
-            case ActivationFunctionTypeSwish:
-                CpuSwish(dst, _M * _N, dst);
-                break;
-            case ActivationFunctionTypeGelu:
-                CpuGelu(dst, _M * _N, dst);
-                break;
-            default:
-                assert(0);
-            }
-        }
     }
 }
