@@ -135,15 +135,15 @@ namespace Synet
                                 bottom -= top;
                                 top = 0;
                             }
-                            if (right > (int)imgW)
+                            if (right > (int)_netW)
                             {
-                                left -= right - (int)imgW;
-                                right = (int)imgW;
+                                left -= right - (int)_netW;
+                                right = (int)_netW;
                             }
-                            if (bottom > (int)imgH)
+                            if (bottom > (int)_netH)
                             {
-                                top -= bottom - (int)imgH;
-                                bottom = (int)imgH;
+                                top -= bottom - (int)_netH;
+                                bottom = (int)_netH;
                             }
                             Region region;
                             region.prob = score;
